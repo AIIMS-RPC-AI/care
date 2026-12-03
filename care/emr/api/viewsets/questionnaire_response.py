@@ -8,8 +8,12 @@ from rest_framework.exceptions import PermissionDenied
 
 from care.emr.api.viewsets.base import EMRModelReadOnlyViewSet, EMRUpdateMixin
 from care.emr.models import Encounter, Patient
+from care.emr.models.allergy_intolerance import AllergyIntolerance
+from care.emr.models.condition import Condition
+from care.emr.models.medication_request import MedicationRequest
 from care.emr.models.observation import Observation
 from care.emr.models.organization import Organization
+from care.emr.models.procedure import Procedure
 from care.emr.models.questionnaire import Questionnaire, QuestionnaireResponse
 from care.emr.resources.observation.spec import ObservationStatus
 from care.emr.resources.questionnaire_response.spec import (
@@ -20,6 +24,15 @@ from care.emr.resources.questionnaire_response.spec import (
 from care.security.authorization import AuthorizationController
 from care.utils.shortcuts import get_object_or_404
 from care.utils.time_util import care_now
+
+# Structured record types whose entered-in-error state is a (model, field) pair.
+STRUCTURED_ENTERED_IN_ERROR = {
+    "medication_request": (MedicationRequest, "status"),
+    "symptom": (Condition, "verification_status"),
+    "diagnosis": (Condition, "verification_status"),
+    "allergy_intolerance": (AllergyIntolerance, "verification_status"),
+    "procedure": (Procedure, "status"),
+}
 
 
 class QuestionnaireFilter(filters.UUIDFilter):
@@ -96,6 +109,22 @@ class QuestionnaireResponseViewSet(EMRModelReadOnlyViewSet, EMRUpdateMixin):
 
         return super().authorize_update(request_obj, model_instance)
 
+    def cascade_structured_entered_in_error(self, instance):
+        """
+        A structured response created via CREATE points at the record it created;
+        UPDATE responses point at a record owned by another response, so skip them.
+        """
+        link = (instance.structured_responses or {}).get(
+            instance.structured_response_type
+        )
+        target = STRUCTURED_ENTERED_IN_ERROR.get(instance.structured_response_type)
+        if not link or not target or link.get("submit_type") != "CREATE":
+            return
+        model, field = target
+        model.objects.filter(external_id=link["id"], patient=instance.patient).update(
+            **{field: "entered_in_error"}
+        )
+
     def perform_update(self, instance):
         with transaction.atomic():
             old_obj = QuestionnaireResponse.objects.get(id=instance.id)
@@ -107,6 +136,7 @@ class QuestionnaireResponseViewSet(EMRModelReadOnlyViewSet, EMRUpdateMixin):
                 Observation.objects.filter(questionnaire_response=instance).update(
                     status=ObservationStatus.entered_in_error.value
                 )
+                self.cascade_structured_entered_in_error(instance)
             super().perform_update(instance)
 
     def get_queryset(self):
