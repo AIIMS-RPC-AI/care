@@ -27,6 +27,16 @@ class FileCategoryChoices(str, Enum):
     unspecified = "unspecified"
     discharge_summary = "discharge_summary"
     consent_attachment = "consent_attachment"
+    perimetry = "perimetry"
+    oct = "oct"
+    biometry = "biometry"
+    fundus_photo = "fundus_photo"
+    topography = "topography"
+    ophthalmic_report_other = "ophthalmic_report_other"
+    neuro_imaging = "neuro_imaging"
+    intraoperative_photo = "intraoperative_photo"
+    clinical_photo = "clinical_photo"
+    implant_sticker = "implant_sticker"
 
 
 class FileUploadBaseSpec(EMRResource):

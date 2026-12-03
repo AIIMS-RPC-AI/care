@@ -74,6 +74,50 @@ class FileUploadTestCase(CareAPITestBase):
         )
         self.assertEqual(self.s3.put_object.call_args.kwargs["Bucket"], "facility-test")
 
+    def test_upload_patient_file_device_report_categories(self):
+        categories = [
+            "perimetry",
+            "oct",
+            "biometry",
+            "fundus_photo",
+            "topography",
+            "ophthalmic_report_other",
+            "neuro_imaging",
+            "intraoperative_photo",
+            "clinical_photo",
+            "implant_sticker",
+        ]
+        for category in categories:
+            response = self.client.post(
+                reverse("files-list"),
+                {
+                    "name": "file",
+                    "original_name": "file.jpg",
+                    "file_type": "patient",
+                    "file_category": category,
+                    "associating_id": str(self.patient.external_id),
+                    "mime_type": self.file_mime_type,
+                },
+                format="json",
+            )
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertEqual(response.data["file_category"], category)
+
+    def test_upload_patient_file_unknown_category_rejected(self):
+        response = self.client.post(
+            reverse("files-list"),
+            {
+                "name": "file",
+                "original_name": "file.jpg",
+                "file_type": "patient",
+                "file_category": "not_a_category",
+                "associating_id": str(self.patient.external_id),
+                "mime_type": self.file_mime_type,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400, response.data)
+
     def test_upload_patient_file(self):
         url = reverse("files-list")
 
