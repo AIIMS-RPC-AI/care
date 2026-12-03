@@ -115,6 +115,9 @@ class EnableWhen(QuestionnaireBaseSpec):
 
 class AnswerOption(QuestionnaireBaseSpec):
     value: Any = Field(description="Value based on question type")
+    # vg: label shown instead of the value, e.g. value "4" shown as "Spontaneous"
+    # for scored instruments. care_fe already renders option.display.
+    display: str | None = Field(default=None, description="Label shown for the value")
     initial_selected: bool = Field(
         default=False,
         description="Whether option is initially selected",
