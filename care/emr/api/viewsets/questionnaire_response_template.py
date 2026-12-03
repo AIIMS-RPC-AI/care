@@ -114,13 +114,15 @@ class QuestionnaireResponseTemplateViewSet(
 
     def get_queryset(self):
         base_queryset = super().get_queryset()
-        user_organization_ids = list(
-            FacilityOrganizationUser.objects.filter(user=self.request.user).values_list(
-                "organization_id", flat=True
-            )
-        )
+        # Templates shared with the user's orgs or any ancestor org (a unit sees its
+        # department's and the facility's templates, never a sibling's).
+        user_organization_ids = set()
+        for org_id, parents in FacilityOrganizationUser.objects.filter(
+            user=self.request.user
+        ).values_list("organization_id", "organization__parent_cache"):
+            user_organization_ids.update([org_id, *(parents or [])])
         return base_queryset.filter(
             Q(created_by=self.request.user)
             | Q(users__overlap=[self.request.user.id])
-            | Q(facility_organizations__overlap=user_organization_ids)
+            | Q(facility_organizations__overlap=list(user_organization_ids))
         )
