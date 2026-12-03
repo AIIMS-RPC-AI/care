@@ -20,7 +20,9 @@ from care.utils.shortcuts import get_object_or_404
 
 
 def is_valid_username(username):
-    pattern = r"^[a-zA-Z0-9_-]{3,}$"
+    # Dots allowed (SSO usernames such as "firstname.lastname"), but not at either
+    # end and not doubled, as in UsernameValidator.
+    pattern = r"^(?!.*\.\.)[a-zA-Z0-9_-][a-zA-Z0-9._-]+[a-zA-Z0-9_-]$"
     return bool(re.fullmatch(pattern, username))
 
 
@@ -129,7 +131,7 @@ class UserCreateSpec(UserUpdateSpec):
     def validate_username(cls, username):
         if not is_valid_username(username):
             raise ValueError(
-                "Username can only contain alpha numeric values, dashes ( - ) and underscores ( _ )"
+                "Username can only contain alpha numeric values, dots ( . ), dashes ( - ) and underscores ( _ )"
             )
         if User.check_username_exists(username):
             raise ValueError("Username already exists")
