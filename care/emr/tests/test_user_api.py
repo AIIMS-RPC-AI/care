@@ -124,7 +124,7 @@ class UserviewTestCase(CareAPITestBase):
         self.assertEqual(response.status_code, 400)
         self.assertContains(
             response,
-            "Username can only contain alpha numeric values, dashes ( - ) and underscores ( _ )",
+            "Username can only contain alpha numeric values, dots ( . ), dashes ( - ) and underscores ( _ )",
             status_code=400,
         )
 
