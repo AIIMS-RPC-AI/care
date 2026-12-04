@@ -189,3 +189,17 @@ class QuestionnaireInheritanceTests(CareAPITestBase):
         self.assertEqual(res.status_code, 200, res.content)
         listed = self.client.get(url, {"questionnaire": str(mine.external_id)})
         self.assertEqual([r["id"] for r in listed.data["results"]], [res.data["id"]])
+
+    def test_list_filters_by_owning_department(self):
+        dept_form = self.make(
+            auth_context="facility_organization", facility_organization=self.dept
+        )
+        self.make(auth_context="facility_organization", facility_organization=self.unit)
+        self.client.force_authenticate(self.admin)
+        res = self.client.get(
+            reverse("questionnaire-list"),
+            {"facility_organization": str(self.dept.external_id)},
+        )
+        self.assertEqual(
+            [r["id"] for r in res.data["results"]], [str(dept_form.external_id)]
+        )
