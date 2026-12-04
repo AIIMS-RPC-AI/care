@@ -147,7 +147,7 @@ class QuestionnaireResponseViewSet(EMRModelReadOnlyViewSet, EMRUpdateMixin):
                 patient__external_id=self.kwargs["patient_external_id"],
             )
             .order_by("-created_date")
-            .select_related("questionnaire", "encounter")
+            .select_related("questionnaire", "encounter", "form_submission")
         )
         patient = None
         encounter = None

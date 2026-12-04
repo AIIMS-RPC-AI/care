@@ -65,6 +65,7 @@ class QuestionnaireResponseReadSpec(EMRQuestionnaireResponseBase):
     encounter: str | None = None
     structured_responses: dict
     structured_response_type: str
+    form_submission: UUID4 | None = None
     created_by: UserSpec = dict
     updated_by: UserSpec = dict
     created_date: datetime | None = None
@@ -81,4 +82,7 @@ class QuestionnaireResponseReadSpec(EMRQuestionnaireResponseBase):
             mapping["encounter"] = obj.encounter.external_id
         else:
             mapping["encounter"] = None
+        mapping["form_submission"] = (
+            obj.form_submission.external_id if obj.form_submission_id else None
+        )
         cls.serialize_audit_users(mapping, obj)
