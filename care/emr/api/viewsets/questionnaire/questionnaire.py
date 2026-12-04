@@ -324,6 +324,12 @@ class QuestionnaireViewSet(EMRModelViewSet, EMRFavoritesMixin):
                 read_only=True,
             ):
                 raise PermissionDenied("Permission Denied to create user questionnaire")
+            # A personal form is its creator's own, as the list and update already treat it.
+            if (
+                model_instance.created_by_id != self.request.user.id
+                and not self.request.user.is_superuser
+            ):
+                raise PermissionDenied("Only the creator can view this questionnaire")
 
         return super().authorize_retrieve(model_instance)
 

@@ -1,3 +1,4 @@
+from django.db.models import Q
 from django_filters import rest_framework as filters
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
@@ -104,5 +105,22 @@ class FormSubmissionViewSet(
                 Patient, external_id=self.request.GET["patient"]
             )
             self.authorize_request(patient=patient)
-            return queryset.filter(patient=patient)
+            queryset = queryset.filter(patient=patient)
+            # Patient access is not encounter access: an encounter's draft holds that
+            # encounter's clinical answers, so list it only where the encounter route would.
+            encounters = Encounter.objects.filter(
+                id__in=queryset.filter(encounter__isnull=False).values("encounter_id")
+            ).select_related("current_location")
+            allowed = [
+                encounter.id
+                for encounter in encounters
+                if AuthorizationController.call(
+                    "can_submit_encounter_questionnaire_obj",
+                    self.request.user,
+                    encounter,
+                )
+            ]
+            return queryset.filter(
+                Q(encounter__isnull=True) | Q(encounter_id__in=allowed)
+            )
         raise ValidationError("Patient or encounter is required")
