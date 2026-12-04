@@ -19,6 +19,7 @@ from care.emr.resources.questionnaire_response_template.spec import (
     QuestionnaireResponseTemplateReadSpec,
     QuestionnaireResponseTemplateRetrieveSpec,
     QuestionnaireResponseTemplateUpdateSpec,
+    questionnaire_key,
 )
 from care.facility.models import Facility
 from care.security.authorization import AuthorizationController
@@ -36,11 +37,13 @@ class KeyFilter(filters.CharFilter):
 
 class QuestionnaireTemplateFilters(filters.FilterSet):
     name = filters.CharFilter(lookup_expr="icontains")
-    questionnaire = filters.CharFilter(
-        lookup_expr="exact", field_name="questionnaire__slug"
-    )
+    questionnaire = filters.CharFilter(method="filter_questionnaire")
     key_filter = KeyFilter()
     facility = filters.UUIDFilter(field_name="facility__external_id")
+
+    def filter_questionnaire(self, queryset, name, value):
+        """The questionnaire's id, or its slug (which may match several owners' forms)."""
+        return queryset.filter(questionnaire_key(value, prefix="questionnaire__"))
 
 
 class QuestionnaireResponseTemplateViewSet(
