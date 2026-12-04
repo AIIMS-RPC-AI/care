@@ -124,3 +124,84 @@ class PersonalQuestionnaireRetrieveTests(CareAPITestBase):
     def test_colleague_in_the_same_facility_cannot(self):
         self.client.force_authenticate(self.colleague)
         self.assertEqual(self.client.get(self.url).status_code, 403)
+
+
+NOTE_ID = str(uuid4())
+
+
+class SubmitScopeTests(CareAPITestBase):
+    """Finding 7: a form can be submitted only by those who may open it, so a form owned
+    by an investigators organisation (the clinical-trial SAE report) is theirs alone."""
+
+    def setUp(self):
+        super().setUp()
+        facility = self.create_facility(user=self.create_super_user())
+        self.facility = facility
+        self.clinic = self.create_facility_organization(facility=facility)
+        self.trials = self.create_facility_organization(facility=facility)
+        role = self.create_role_with_permissions(
+            [
+                QuestionnairePermissions.can_read_questionnaire.name,
+                EncounterPermissions.can_submit_encounter_questionnaire.name,
+            ]
+        )
+        self.clinician = self.create_user()
+        self.investigator = self.create_user()
+        for user in (self.clinician, self.investigator):
+            self.attach_role_facility_organization_user(self.clinic, user, role)
+        self.attach_role_facility_organization_user(
+            self.trials, self.investigator, role
+        )
+        self.patient = self.create_patient()
+        self.encounter = self.create_encounter(
+            patient=self.patient, facility=facility, organization=self.clinic
+        )
+
+    def form(self, **scope):
+        return baker.make(
+            Questionnaire,
+            slug=f"q-{uuid4()}",
+            status="active",
+            subject_type="encounter",
+            facility=self.facility,
+            questions=[
+                {"id": NOTE_ID, "link_id": "n", "text": "Notes", "type": "text"}
+            ],
+            **scope,
+        )
+
+    def submit(self, user, questionnaire):
+        self.client.force_authenticate(user)
+        return self.client.post(
+            reverse(
+                "questionnaire-submit",
+                kwargs={"external_id": questionnaire.external_id},
+            ),
+            {
+                "resource_id": str(self.encounter.external_id),
+                "encounter": str(self.encounter.external_id),
+                "patient": str(self.patient.external_id),
+                "results": [
+                    {"question_id": NOTE_ID, "values": [{"value": "Synthetic"}]}
+                ],
+            },
+            format="json",
+        )
+
+    def trials_form(self):
+        return self.form(
+            auth_context="facility_organization", facility_organization=self.trials
+        )
+
+    def test_clinician_outside_the_owner_org_cannot_submit(self):
+        self.assertEqual(
+            self.submit(self.clinician, self.trials_form()).status_code, 403
+        )
+
+    def test_investigator_can_submit(self):
+        response = self.submit(self.investigator, self.trials_form())
+        self.assertEqual(response.status_code, 200, response.data)
+
+    def test_facility_wide_form_still_open_to_clinicians(self):
+        response = self.submit(self.clinician, self.form(auth_context="facility"))
+        self.assertEqual(response.status_code, 200, response.data)

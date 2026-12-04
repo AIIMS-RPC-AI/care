@@ -397,6 +397,8 @@ class QuestionnaireViewSet(EMRModelViewSet, EMRFavoritesMixin):
     def submit(self, request, *args, **kwargs):
         request_params = QuestionnaireSubmitRequest(**request.data)
         questionnaire = self.get_object()
+        # Only a form the caller may open (its sharing scope, as the picker filters it).
+        self.authorize_retrieve(questionnaire)
         if questionnaire.subject_type == SubjectType.referral:
             raise ValidationError(
                 "Referral questionnaires must be submitted through a referral"
