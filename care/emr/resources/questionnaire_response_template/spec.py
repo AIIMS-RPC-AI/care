@@ -1,6 +1,9 @@
+import uuid
 from datetime import datetime
 
+from django.db.models import Q
 from pydantic import UUID4, BaseModel, field_validator, model_validator
+from rest_framework.exceptions import NotFound, ValidationError
 
 from care.emr.models.activity_definition import ActivityDefinition
 from care.emr.models.organization import FacilityOrganization
@@ -13,6 +16,16 @@ from care.emr.resources.service_request.spec import ServiceRequestUpdateSpec
 from care.emr.resources.user.spec import UserSpec
 from care.facility.models.facility import Facility
 from care.utils.shortcuts import get_object_or_404
+
+
+def questionnaire_key(value, prefix=""):
+    """A questionnaire's id or slug as a filter. Slugs are unique per owner only (personal forms
+    are unique per creator), so an id is the safe key; a slug still works when it is unique."""
+    try:
+        uuid.UUID(str(value))
+    except ValueError:
+        return Q(**{f"{prefix}slug": value})
+    return Q(**{f"{prefix}external_id": value})
 
 
 class QuestionnaireAnswer(BaseModel):
@@ -77,9 +90,18 @@ class QuestionnaireResponseTemplateCreateSpec(QuestionnaireResponseTemplateBaseS
 
     def perform_extra_deserialization(self, is_update, obj):
         if self.questionnaire:
-            obj.questionnaire = get_object_or_404(
-                Questionnaire, slug=self.questionnaire, latest_revision__isnull=True
+            matches = list(
+                Questionnaire.objects.filter(
+                    questionnaire_key(self.questionnaire), latest_revision__isnull=True
+                )[:2]
             )
+            if not matches:
+                raise NotFound("Questionnaire not found")
+            if len(matches) > 1:
+                raise ValidationError(
+                    "More than one questionnaire has this slug; send its id instead"
+                )
+            obj.questionnaire = matches[0]
         if self.facility:
             obj.facility = get_object_or_404(Facility, external_id=self.facility)
         obj.available_keys = []

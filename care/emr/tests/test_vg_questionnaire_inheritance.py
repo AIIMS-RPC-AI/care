@@ -162,3 +162,30 @@ class QuestionnaireInheritanceTests(CareAPITestBase):
             self.client.force_authenticate(self.users[name])
             ids = {r["id"] for r in self.client.get(url).data.get("results", [])}
             self.assertEqual(str(template.external_id) in ids, expected, name)
+
+    def test_saved_template_names_its_questionnaire_by_id(self):
+        # Two doctors' personal forms share a slug: a slug is unique per creator only.
+        mine = self.make(slug="op-note", auth_context="user", created_by=self.admin)
+        self.make(slug="op-note", auth_context="user", created_by=self.users["dept"])
+        url = reverse("questionnaire_response_template-list")
+        self.client.force_authenticate(self.admin)
+
+        def save(key):
+            return self.client.post(
+                url,
+                {
+                    "name": "Usual",
+                    "template_data": {"questionnaire": []},
+                    "questionnaire": key,
+                    "facility": str(self.facility.external_id),
+                    "users": [self.admin.username],
+                    "facility_organizations": [],
+                },
+                format="json",
+            )
+
+        self.assertEqual(save("op-note").status_code, 400)  # ambiguous, not a 500
+        res = save(str(mine.external_id))
+        self.assertEqual(res.status_code, 200, res.content)
+        listed = self.client.get(url, {"questionnaire": str(mine.external_id)})
+        self.assertEqual([r["id"] for r in listed.data["results"]], [res.data["id"]])
